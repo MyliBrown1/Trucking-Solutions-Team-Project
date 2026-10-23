@@ -1,6 +1,6 @@
-"""Trucking Solutions - Version 9 (standard-library Tkinter only).
+"""Trucking Solutions - Version 10 (standard-library Tkinter only).
 One truck; individual boxes/bales/pallets with actual net and packaging tare.
-Run: python basic_truck_optimizer_window_v9.py
+Run: python basic_truck_optimizer_window_v10.py
 """
 import math
 import tkinter as tk
@@ -125,7 +125,7 @@ class App:
     def __init__(self, root):
         self.root = root
         self.materials = []
-        root.title('Trucking Solutions - Load Entry (v9)')
+        root.title('Trucking Solutions - Load Entry (v10)')
         center_window(root, 1270, 760)
         root.minsize(820, 500)
         shell = ttk.Frame(root, padding=12)
@@ -136,7 +136,8 @@ class App:
         details_frame.pack(fill='x', pady=(0, 9))
         self.details = {}
         fields = [('Date', date.today().isoformat()), ('Received From', 'Sample Warehouse'),
-                  ('Shipped To', 'Sample Customer'), ('Invoice No.', 'INV-1001'), ('Contract No.', 'CON-1001')]
+                  ('Shipped To', 'Sample Customer'), ('Invoice No.', 'INV-1001'),
+                  ('Contract No.', 'CON-1001'), ('Delivery No.', 'DEL-1001')]
         for i, (label, default) in enumerate(fields):
             ttk.Label(details_frame, text=label).grid(row=(i//3)*2, column=i%3, sticky='w', padx=5)
             entry = ttk.Entry(details_frame)
@@ -223,8 +224,8 @@ class App:
         ttk.Label(body, text='Each row represents one unit. Container label is automatic; NET is material and TARE is packaging.').pack(anchor='w', pady=(4,8))
         holder = ttk.Frame(body)
         holder.pack(fill='both', expand=True)
-        table = ttk.Treeview(holder, columns=('id','net','tare','gross'), show='headings', selectmode='browse')
-        for col, title, wid in [('id','Container type',200),('net','NET (lb)',130),('tare','TARE (lb)',130),('gross','GROSS (lb)',130)]:
+        table = ttk.Treeview(holder, columns=('id','gross','tare','net'), show='headings', selectmode='browse')
+        for col, title, wid in [('id','Container type',200),('gross','GROSS (lb)',130),('tare','TARE (lb)',130),('net','NET (lb)',130)]:
             table.heading(col, text=title)
             table.column(col, width=wid, anchor='w' if col=='id' else 'e')
         sb = ttk.Scrollbar(holder, orient='vertical', command=table.yview)
@@ -236,27 +237,42 @@ class App:
         def refresh():
             table.delete(*table.get_children())
             for index,u in enumerate(working):
-                table.insert('', 'end', iid=str(index), values=(u['id'],lb(u['net']),lb(u['tare']),lb(u['net']+u['tare'])))
+                table.insert('', 'end', iid=str(index), values=(u['id'],lb(u['net']+u['tare']),lb(u['tare']),lb(u['net'])))
         refresh()
         editbar = ttk.LabelFrame(body, text='Add / update unit', padding=8)
         editbar.pack(fill='x', pady=8)
         entries = {}
         ttk.Label(editbar, text=f'Container: {container_label} (automatic)').grid(row=0,column=0,columnspan=3,sticky='w',padx=4,pady=(0,5))
-        for i, label in enumerate(['NET (lb)', 'TARE (lb)']):
+        for i, label in enumerate(['GROSS (lb)', 'TARE (lb)', 'NET (lb)']):
             ttk.Label(editbar, text=label).grid(row=1,column=i,sticky='w',padx=4)
-            field = ttk.Entry(editbar)
+            field = ttk.Entry(editbar, state='readonly' if label == 'GROSS (lb)' else 'normal')
             field.grid(row=2,column=i,sticky='ew',padx=4)
             entries[label] = field
             editbar.columnconfigure(i,weight=1)
         entries['TARE (lb)'].insert(0,'0')
+        def update_gross(*_):
+            try:
+                net = float(entries['NET (lb)'].get().replace(',', ''))
+                tare = float(entries['TARE (lb)'].get().replace(',', ''))
+                display = lb(net + tare) if math.isfinite(net + tare) else ''
+            except ValueError:
+                display = ''
+            gross_entry = entries['GROSS (lb)']
+            gross_entry.configure(state='normal')
+            gross_entry.delete(0, 'end')
+            gross_entry.insert(0, display)
+            gross_entry.configure(state='readonly')
+        for weight_field in ('TARE (lb)', 'NET (lb)'):
+            entries[weight_field].bind('<KeyRelease>', update_gross)
         selected = [None]
         def choose(event=None):
             sel=table.selection()
             if not sel: return
             selected[0]=int(sel[0])
             u=working[selected[0]]
-            for key,value in [('NET (lb)',str(u['net'])),('TARE (lb)',str(u['tare']))]:
+            for key,value in [('TARE (lb)',str(u['tare'])),('NET (lb)',str(u['net']))]:
                 entries[key].delete(0,'end');entries[key].insert(0,value)
+            update_gross()
         table.bind('<<TreeviewSelect>>', choose)
         def store():
             try:
@@ -267,8 +283,9 @@ class App:
                 if selected[0] is None: working.append(u)
                 else: working[selected[0]]=u
                 selected[0]=None
-                for field in entries.values(): field.delete(0,'end')
+                for key in ('TARE (lb)', 'NET (lb)'): entries[key].delete(0,'end')
                 entries['TARE (lb)'].insert(0,'0')
+                update_gross()
                 refresh()
             except ValueError as exc:
                 messagebox.showerror('Invalid unit', str(exc), parent=popup)
@@ -339,7 +356,7 @@ class App:
         doc_label(paper,'SAMPLE SHIPPING FACILITY  •  Planning copy',font=('Segoe UI',10)).pack(pady=(0,20))
         info=tk.Frame(paper,bg='white')
         info.pack(fill='x',pady=(0,15))
-        for i,key in enumerate(('Date','Received From','Shipped To','Invoice No.','Contract No.')):
+        for i,key in enumerate(('Date','Received From','Shipped To','Invoice No.','Contract No.','Delivery No.')):
             doc_label(info,f'{key}:',font=('Segoe UI',10,'bold'),anchor='w',width=17).grid(row=i//2,column=(i%2)*2,sticky='w',pady=5)
             doc_label(info,details[key] or '—',font=('Segoe UI',10),anchor='w',width=25).grid(row=i//2,column=(i%2)*2+1,sticky='w',padx=(0,18),pady=5)
         doc_label(paper,'CONTAINERS / ITEMS / WEIGHTS  —  lb',font=('Segoe UI',11,'bold'),anchor='w').pack(fill='x',pady=(8,7))
