@@ -85,8 +85,21 @@ export async function parseInventoryFile(file: File): Promise<InventorySnapshot>
       const id = cellText(row[ticketColumn]);
       const net = asNumber(row[netColumn]);
       const tare = tareColumn >= 0 ? asNumber(row[tareColumn]) ?? 0 : 0;
-      if (!id && net === null) continue;
-      if (!id || net === null || net <= 0 || tare < 0) { invalidWeightRows += 1; continue; }
+      if (!id && (net === null || net === 0)) continue;
+      if (!id || net === null || net <= 0 || tare < 0) {
+  invalidWeightRows += 1;
+
+  if (invalidWeightRows <= 15) {
+    console.warn('Invalid inventory row:', {
+      sheet: sheetName,
+      ticket: id,
+      net,
+      tare
+    });
+  }
+
+  continue;
+}
       const normalizedTicket = normalizeMaterialName(id);
       ticketIds.push(normalizedTicket);
       units.push({ id, net, tare });
